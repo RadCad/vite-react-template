@@ -11830,9 +11830,9 @@
   resetWorld();
   openMainMenu();
   hideCountdown();
-  // First-play onboarding overlay. Shows once per browser; the
-  // 'Got it' button (or skip) writes the dismissal key so subsequent
-  // visits skip straight to the lobby.
-  maybeShowOnboarding();
+  // The approved first impression for this refresh is the redesigned
+  // lobby itself, not the separate welcome-tour overlay. Keep the
+  // replay hook available from settings/dev tools, but do not auto-open
+  // onboarding on first visit.
   requestAnimationFrame(gameLoop);
 })();
