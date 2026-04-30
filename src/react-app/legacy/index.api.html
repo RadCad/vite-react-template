@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sky Sprint</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="game-shell">
+      <canvas
+        id="game-canvas"
+        aria-label="Sky Sprint platformer game"
+        role="img"
+      ></canvas>
+
+      <section class="hud">
+        <div class="chip chip-prominent">
+          <span>Time</span>
+          <strong id="time-left">0.0s</strong>
+        </div>
+        <div class="chip chip-prominent">
+          <span>Lives</span>
+          <strong id="lives-left"><span class="life-heart" aria-hidden="true">&#x2764;&#xFE0F;</span><span class="life-heart" aria-hidden="true">&#x2764;&#xFE0F;</span><span class="life-heart" aria-hidden="true">&#x2764;&#xFE0F;</span><span class="life-heart" aria-hidden="true">&#x2764;&#xFE0F;</span><span class="life-heart" aria-hidden="true">&#x2764;&#xFE0F;</span></strong>
+        </div>
+        <div class="chip chip-progress">
+          <span>Height</span>
+          <strong>
+            <span id="current-height">0 m</span>
+            <span class="chip-suffix" id="summit-progress-text">0%</span>
+          </strong>
+          <div class="progress-meter" aria-hidden="true">
+            <div id="summit-progress-fill" class="progress-fill"></div>
+            <div id="summit-record-marker" class="progress-record-marker"></div>
+          </div>
+        </div>
+        <div class="chip" title="Today's locked level (unique seed id stored in the background)">
+          <span>Level</span>
+          <strong id="level-name">&mdash;</strong>
+        </div>
+      </section>
+
+      <section class="controls">
+        Move: A/D or &larr;/&rarr; &middot; Jump: W/&uarr;/Space &middot; Dash: Shift/J &middot; Down: S/&darr; (Ground Pound or Drop Through) &middot; Menu: Esc or M
+      </section>
+
+      <section id="countdown" class="countdown hidden" aria-live="polite">3</section>
+
+      <section id="overlay" class="overlay">
+        <div class="panel">
+          <h1 id="overlay-title">Sky Sprint</h1>
+          <p id="overlay-message">
+            Race to the summit. Clock starts when you cross the Start Line.
+          </p>
+
+          <!-- Home screen (post-overhaul). Big idle character + 2x2 tile
+               grid. Visible only when .overlay carries .overlay-show-lobby;
+               the older lobby-card / lobby-actions / lobby-controls blocks
+               below remain in DOM (so existing JS wiring keeps working)
+               but are hidden by CSS while the home-screen owns the lobby
+               view. The character canvas is driven by the idle render
+               loop in game.js (see _drawHomeCharacter). -->
+          <div class="home-screen" id="home-screen">
+            <div class="home-screen__hero">
+              <div class="home-screen__intro">
+                <span class="home-screen__eyebrow">Sky Sprint Daily</span>
+                <h2 class="home-screen__title">Climb fast. Read it once. Start immediately.</h2>
+                <p class="home-screen__lede">
+                  Every player gets the same tower today. Your HUD stays visible,
+                  your next action stays obvious, and the world stays front and center.
+                </p>
+              </div>
+              <div class="home-screen__hero-orbit home-screen__hero-orbit--one" aria-hidden="true"></div>
+              <div class="home-screen__hero-orbit home-screen__hero-orbit--two" aria-hidden="true"></div>
+              <canvas id="home-character-canvas" class="home-screen__character"
+                      width="320" height="320"
+                      aria-label="Your character idling"></canvas>
+            </div>
+            <div class="home-screen__tiles" role="group" aria-label="Main menu">
+              <div class="home-screen__menu-head">
+                <span class="home-screen__menu-kicker">Today's run</span>
+                <h3 class="home-screen__menu-title">Choose what you want to do</h3>
+                <p class="home-screen__menu-copy">
+                  Start the shared daily, review your status, or open profile and settings.
+                </p>
+              </div>
+              <button type="button" class="home-tile home-tile--play"
+                      id="home-tile-play">
+                <span class="home-tile__icon" aria-hidden="true">▶</span>
+                <span class="home-tile__label">Play</span>
+                <span class="home-tile__sub">Jump into today's shared climb</span>
+              </button>
+              <button type="button" class="home-tile home-tile--practice"
+                      id="home-tile-practice"
+                      aria-disabled="true"
+                      title="Practice mode is coming soon">
+                <span class="home-tile__icon" aria-hidden="true">🎯</span>
+                <span class="home-tile__label">Practice</span>
+                <span class="home-tile__sub">Warm-up mode is coming soon</span>
+              </button>
+              <button type="button" class="home-tile home-tile--character"
+                      id="home-tile-character">
+                <span class="home-tile__icon" aria-hidden="true">🧍</span>
+                <span class="home-tile__label">Character</span>
+                <span class="home-tile__sub">Color, identity, and dev tools</span>
+              </button>
+              <button type="button" class="home-tile home-tile--settings"
+                      id="home-tile-settings">
+                <span class="home-tile__icon" aria-hidden="true">⚙</span>
+                <span class="home-tile__label">Settings</span>
+                <span class="home-tile__sub">Controls, account, and preferences</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Home screen: daily-challenge-focused dashboard. Visible only
+               when .overlay has the .overlay-show-lobby class (set by
+               openMainMenu()). All values populated by refreshLobbyUi(). -->
+          <div class="lobby-card" id="lobby-card">
+            <div class="lobby-card__heading">
+              <span class="lobby-card__eyebrow">Today's Daily</span>
+              <span class="lobby-card__date" id="lobby-card-date">—</span>
+            </div>
+            <div class="lobby-card__stats">
+              <div class="lobby-stat">
+                <span class="lobby-stat__label">Goal</span>
+                <strong class="lobby-stat__value" id="lobby-stat-goal">420 m</strong>
+              </div>
+              <div class="lobby-stat">
+                <span class="lobby-stat__label">Seed</span>
+                <strong class="lobby-stat__value" id="lobby-stat-seed">—</strong>
+              </div>
+              <div class="lobby-stat">
+                <span class="lobby-stat__label">Best today</span>
+                <strong class="lobby-stat__value" id="lobby-stat-best">—</strong>
+              </div>
+              <div class="lobby-stat">
+                <span class="lobby-stat__label">Quota</span>
+                <strong class="lobby-stat__value" id="lobby-stat-quota">—</strong>
+              </div>
+            </div>
+            <p id="lobby-note" class="lobby-card__note"></p>
+          </div>
+
+          <!-- Post-run summary card.  Visible only when .overlay carries
+               the .overlay-show-postrun class.  Populated by
+               renderPostRunScreen() in game.js — rank/PB are async, so
+               the synchronous render shows '—' placeholders that the
+               server response replaces a few hundred ms later. -->
+          <div class="postrun-card" id="postrun-card">
+            <div class="postrun-card__header">
+              <span class="postrun-card__eyebrow" id="postrun-eyebrow">Run Complete</span>
+              <span class="postrun-card__hero">
+                <span class="postrun-card__time" id="postrun-time">—</span>
+                <span class="postrun-card__delta" id="postrun-card-delta" hidden></span>
+              </span>
+            </div>
+            <!-- Placement banner — populated by game.js once the
+                 /run/submit response arrives with a placement block.
+                 Hidden when the run wasn't leaderboard-eligible (no
+                 summit / non-CLEAN status). -->
+            <div class="postrun-placement" id="postrun-placement" hidden>
+              <div class="postrun-placement__headline" id="postrun-placement-headline">—</div>
+              <div class="postrun-placement__sub" id="postrun-placement-sub"></div>
+            </div>
+            <div class="postrun-card__rows" id="postrun-rows"></div>
+            <div class="postrun-card__leaderboard" id="postrun-leaderboard">
+              <span class="postrun-leaderboard__title">Today's leaderboard</span>
+              <ol class="postrun-leaderboard__list" id="postrun-leaderboard-list">
+                <li class="postrun-leaderboard__loading">Loading…</li>
+              </ol>
+            </div>
+          </div>
+
+          <button id="overlay-button" type="button">Start Run</button>
+
+          <div class="postrun-actions" id="postrun-actions">
+            <button type="button" class="postrun-secondary" id="postrun-main-menu">
+              🏠 Main Menu
+            </button>
+            <button type="button" class="postrun-secondary" id="postrun-level-selector"
+                    title="Level selector is coming soon">
+              🗂 Level Selector
+            </button>
+          </div>
+
+          <div class="lobby-actions" id="lobby-actions">
+            <button type="button" class="lobby-link" id="lobby-customize">
+              Customize character
+            </button>
+            <button type="button" class="lobby-link" id="lobby-controls-toggle"
+                    aria-expanded="false">
+              Controls reference ▾
+            </button>
+          </div>
+
+          <details class="lobby-controls" id="lobby-controls">
+            <summary>Controls</summary>
+            <ul>
+              <li><strong>Move</strong> — A/D or ←/→</li>
+              <li><strong>Jump</strong> — W, ↑, Space</li>
+              <li><strong>Dash</strong> — Shift or J</li>
+              <li><strong>Down</strong> — S/↓ (ground pound or drop through)</li>
+              <li><strong>Menu</strong> — Esc</li>
+            </ul>
+          </details>
+
+          <!-- Customize popover: hidden by default, toggled by the
+               'Customize character' link. Now contains only the
+               character-color grid + dev-mode toggle; the account-tier
+               <select> remains in the DOM as a hidden backing store
+               for game.js (see comment inside). Character Name was
+               removed (it had no effect on rendered UI). -->
+          <div class="lobby-config" id="lobby-config" hidden>
+            <button type="button" class="lobby-config__close" id="lobby-config-close"
+                    aria-label="Close customize">×</button>
+            <h2 class="lobby-config__heading">Customize</h2>
+            <!-- Account tier moved to the dashboard's Account tab — the
+                 hidden <select id="account-tier"> below is the persistent
+                 backing store that game.js still reads/writes via
+                 accountTierEl. The dashboard's visible control mirrors
+                 its value and dispatches a 'change' event so the
+                 existing onAccountTierChange handler keeps firing. -->
+            <select id="account-tier" hidden>
+              <option value="standard">Standard</option>
+              <option value="premium">Premium</option>
+            </select>
+            <label>
+              Character Color
+              <!-- Populated by refreshCharacterColorOptions() with a 6×6
+                   grid of clickable swatches. The element keeps its
+                   #character-color id so existing JS code that finds
+                   it (characterColorEl) continues to work; the
+                   currently-selected hex is stored in data-value
+                   instead of .value (since this is no longer a select). -->
+              <div id="character-color"
+                   class="character-color-grid"
+                   role="radiogroup"
+                   aria-label="Character color"></div>
+            </label>
+            <label class="dev-toggle" id="dev-toggle-wrapper">
+              <input id="developer-mode" type="checkbox" />
+              Developer Mode
+            </label>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!--
+      API mode — replace ecosystem.js (localStorage simulation) with
+      sky-sprint-api.js (real backend calls).
+
+      Set window.SKY_SPRINT_API_URL to your deployed API before this block,
+      e.g. from an environment-injected config file or inline script tag.
+
+      Quick-start (local dev):
+        uvicorn sky_sprint_api.main:app --reload
+        then open this file from a local HTTP server on port 3000+
+        (file:// URLs block fetch() due to CORS; use a dev server instead)
+
+      Authentication flow:
+        After the page loads, call:
+          SkySprintEcosystem.login("email@example.com", "password")
+            .then(() => console.log("Logged in"))
+        or wire up a login form.  Once logged in the access token is stored
+        in localStorage and all subsequent runs are persisted to the API.
+    -->
+    <!--
+      Default: same-origin API calls (production — FastAPI serves both the
+      frontend and the backend from one host, so relative URLs work).
+
+      Local dev override: drop a gitignored `local-config.js` beside this
+      file that sets `window.SKY_SPRINT_API_URL` to your chosen backend.
+      See `local-config.example.js` for the pattern.  The script tag below
+      tolerates a 404 when the file is absent (production).
+    -->
+    <script src="local-config.js"></script>
+    <script src="sky-sprint-api.js"></script>
+    <script src="game.js"></script>
+  </body>
+</html>
